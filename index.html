@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
   <title>音声日記</title>
+  <link rel="icon" href="favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -212,18 +213,19 @@
     }
     .cal-nav:hover { background: var(--line); }
     .cal-month-lbl { font-family: 'DM Mono', monospace; font-size: 0.875rem; font-weight: 500; }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-    .cal-dow { text-align: center; font-size: 0.65rem; color: var(--text-light); padding: 0.2rem 0; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cal-dow { text-align: center; font-size: 0.75rem; color: var(--text-light); padding: 0.3rem 0; }
     .cal-day {
       aspect-ratio: 1; display: flex; flex-direction: column;
       align-items: center; justify-content: center;
-      font-family: 'DM Mono', monospace; font-size: 0.75rem;
-      border-radius: 6px; cursor: pointer; gap: 2px; transition: background 0.1s;
+      font-family: 'DM Mono', monospace; font-size: 1.1rem;
+      border-radius: 8px; cursor: pointer; gap: 4px; transition: background 0.1s;
+      position: relative;
     }
     .cal-day:hover { background: var(--line); }
-    .cal-day.today { background: var(--gold-light); font-weight: 600; color: var(--accent); }
+    .cal-day.today { background: rgba(100,120,220,0.08); border: 2px solid rgba(100,120,220,0.4); font-weight: 600; color: var(--accent); }
     .cal-day.empty { cursor: default; }
-    .cal-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+    .cal-dot { width: 7px; height: 7px; border-radius: 50%; background: #5b78e5; position: absolute; top: 5px; right: 5px; }
 
     /* ── Report ── */
     .btn-report {
@@ -984,9 +986,14 @@
       el.className = 'cal-day';
       if (ds === today) el.classList.add('today');
       const num = document.createElement('span'); num.textContent = day; el.appendChild(num);
+      if (ds === today) {
+        const dot = document.createElement('span');
+        dot.className = 'cal-dot';
+        el.appendChild(dot);
+      }
       if (entry) {
         const emoji = document.createElement('span');
-        emoji.style.cssText = 'font-size:0.75rem;line-height:1;';
+        emoji.style.cssText = 'font-size:1.2rem;line-height:1;';
         emoji.textContent = moodEmoji(entry.mood) || '📝';
         el.appendChild(emoji);
         el.addEventListener('click', () => showModal(entry));
