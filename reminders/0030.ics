@@ -1,0 +1,22 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//my-voice-diary//nightly reminder//JA
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:voice-diary-nightly-0030@fs23ys.github.io
+DTSTAMP:20261218T000000Z
+DTSTART:20261219T003000
+DURATION:PT10M
+RRULE:FREQ=DAILY
+SUMMARY:🎙️ 日記を書く
+DESCRIPTION:今日のことを声でひとこと。気分を選ぶだけで
+ も保存できます。\nhttps://fs23ys.github.io/my-voice-diary/
+URL:https://fs23ys.github.io/my-voice-diary/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:日記を書く時間です
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

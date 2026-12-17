@@ -304,6 +304,27 @@
       border-radius: var(--r); padding: 1.25rem; margin-bottom: 0.875rem;
     }
     .settings-sec h3 { font-size: 0.875rem; font-weight: 600; margin-bottom: 0.75rem; }
+    .settings-note { font-size: 0.78rem; color: var(--text-light); line-height: 1.6; margin-top: 0.6rem; }
+    .remind-row { display: flex; gap: 0.5rem; align-items: center; }
+    .remind-row select { margin: 0; width: auto; flex: 0 0 auto; font-size: 1rem; padding: 0.6rem 0.75rem; }
+    .remind-row .btn-save { flex: 1; padding: 0.7rem 0.75rem; font-size: 0.9rem; text-decoration: none; text-align: center; }
+
+    /* ── 今日の記録の下：まだ書いていない日（小さく、任意） ── */
+    .missed { margin-top: 1.25rem; font-size: 0.78rem; color: var(--text-light); }
+    .missed-label { margin-bottom: 0.4rem; }
+    .missed-days { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .missed-day {
+      font: inherit; font-size: 0.75rem; color: var(--text-light);
+      background: transparent; border: 1px dashed var(--border); border-radius: 100px;
+      padding: 0.25rem 0.6rem; cursor: pointer;
+    }
+    .missed-day:active { border-color: var(--accent); color: var(--accent); }
+    .remind-hint {
+      display: block; margin-top: 0.9rem; font-size: 0.78rem; color: var(--text-light);
+      background: none; border: none; padding: 0; text-decoration: underline; cursor: pointer; font-family: inherit;
+    }
+    .save-note { font-size: 0.75rem; color: var(--text-light); text-align: center; margin-top: 0.5rem; }
+    .modal-text .muted { color: var(--text-light); font-size: 0.85rem; }
     .input-field {
       width: 100%; padding: 0.7rem 1rem;
       background: var(--bg); border: 1.5px solid var(--border); border-radius: 8px;
@@ -477,6 +498,14 @@
       </div>
 
       <button class="btn-save" id="btn-save">保存する</button>
+      <div class="save-note" id="save-note">気分か活動を選ぶだけでも保存できます</div>
+
+      <div class="missed hidden" id="missed">
+        <div class="missed-label">まだ書いていない日（書かなくても大丈夫です）</div>
+        <div class="missed-days" id="missed-days"></div>
+      </div>
+
+      <button type="button" class="remind-hint hidden" id="remind-hint">🌙 毎晩のお知らせをiPhoneのカレンダーに入れる</button>
     </section>
 
     <!-- Tab: Review -->
@@ -532,6 +561,27 @@
           <input type="text" class="input-field" id="new-preset-input" placeholder="新しいカテゴリ名" style="margin:0;flex:1;">
           <button class="btn-save" id="btn-add-preset" style="width:auto;padding:0.7rem 1rem;white-space:nowrap;">追加</button>
         </div>
+      </div>
+      <div class="settings-sec" id="remind-sec">
+        <h3>🌙 毎晩のお知らせ</h3>
+        <div class="remind-row">
+          <select class="input-field" id="remind-time" aria-label="お知らせの時間">
+            <option value="2100">21:00</option>
+            <option value="2130">21:30</option>
+            <option value="2200">22:00</option>
+            <option value="2230">22:30</option>
+            <option value="2300">23:00</option>
+            <option value="2330">23:30</option>
+            <option value="0000">0:00</option>
+            <option value="0030">0:30</option>
+            <option value="0100">1:00</option>
+          </select>
+          <a class="btn-save" id="remind-add" href="reminders/2300.ics">カレンダーに追加</a>
+        </div>
+        <p class="settings-note">
+          iPhoneのSafariでタップし、確認が出たら「許可」、次の画面で「すべてを追加」を押します。すると、毎晩この時間にお知らせが届き、予定の中のリンクから日記を開けます。<br>
+          時間を変えるときは、カレンダーの「日記を書く」の予定を「今後のイベントすべてを削除」で消してから、追加し直してください。
+        </p>
       </div>
       <div class="settings-sec">
         <h3>📤 データのエクスポート</h3>
@@ -596,13 +646,22 @@
   let selectedMood   = '';
   let allEntries     = [];
   let rawVoiceBuf    = '';
-  let calY           = new Date().getFullYear();
-  let calM           = new Date().getMonth();
+  // 寝る前に書く日記なので、朝4時までは前の日として扱う
+  const DAY_START_HOUR = 4;
+  function diaryNow() {
+    const d = new Date();
+    if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1);
+    return d;
+  }
+  let calY           = diaryNow().getFullYear();
+  let calM           = diaryNow().getMonth();
 
   // ── Helpers ──
-  function todayStr() {
-    const d = new Date();
+  function ymd(d) {
     return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  }
+  function todayStr() {
+    return ymd(diaryNow());
   }
   function pad(n) { return String(n).padStart(2, '0'); }
   function dateJa(s) {
@@ -643,11 +702,14 @@
       document.getElementById('app').classList.remove('hidden');
       const av = document.getElementById('user-avatar');
       if (user.photoURL) { av.src = user.photoURL; av.style.display = ''; }
-      document.getElementById('hdr-date').textContent = dateJa(todayStr());
-      document.getElementById('entry-date').value = todayStr();
+      shownToday = todayStr();
+      document.getElementById('hdr-date').textContent = dateJa(shownToday);
+      document.getElementById('entry-date').value = shownToday;
       await loadSettings();
       await loadTodayEntry();
       await loadAllEntries();
+      renderMissed();
+      updateEditBanner();
     } else {
       currentUser = null;
       document.getElementById('login-screen').classList.remove('hidden');
@@ -709,6 +771,7 @@
       syncMoodUI();
       loadedSnap = formSnapshot();
       updateEditBanner();
+      renderMissed();
     } catch (e) {
       console.error('エントリー読み込みエラー:', e);
       toast('日記の読み込みに失敗しました: ' + e.message, 'err');
@@ -754,7 +817,10 @@
 
   document.getElementById('btn-save').addEventListener('click', async () => {
     const text = document.getElementById('diary-text').value.trim();
-    if (!text) { toast('日記を書いてから保存してください', 'err'); return; }
+    if (!text && !selectedMood && selectedActs.size === 0) {
+      toast('日記を書くか、気分か活動を選んでから保存してください', 'err');
+      return;
+    }
     if (isRecording || recState === 'starting') stopRec();
     const btn = document.getElementById('btn-save');
     btn.disabled = true;
@@ -779,6 +845,7 @@
       await loadAllEntries();
       updateEditBanner();
       updateReview();
+      renderMissed();
     } catch (e) {
       toast('保存失敗: ' + e.message, 'err');
     } finally {
@@ -1190,7 +1257,7 @@
 
     // Current streak
     let streak = 0;
-    const d = new Date();
+    const d = diaryNow();
     if (!hasToday) d.setDate(d.getDate() - 1);
     while (true) {
       const s = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -1342,7 +1409,12 @@
   function showModal(entry) {
     modalDate = entry.date;
     document.getElementById('modal-date').textContent = dateJa(entry.date);
-    document.getElementById('modal-text').textContent = entry.diaryText || '';
+    const mt = document.getElementById('modal-text');
+    if (entry.diaryText) {
+      mt.textContent = entry.diaryText;
+    } else {
+      mt.innerHTML = '<span class="muted">文章なし（気分・活動だけの記録）</span>';
+    }
     const foot = document.getElementById('modal-footer');
     foot.innerHTML = '';
     if (entry.activities?.length) {
@@ -1385,6 +1457,7 @@
       }
       document.getElementById('entry-modal').classList.add('hidden');
       updateReview();
+      renderMissed();
     } catch (e) {
       toast('削除失敗: ' + e.message, 'err');
     }
@@ -1397,6 +1470,92 @@
     if (e.target === document.getElementById('entry-modal'))
       document.getElementById('entry-modal').classList.add('hidden');
   });
+
+  // ── まだ書いていない日（直近7日。日記を始めた日より前は出さない） ──
+  const MISSED_DAYS = 7;
+  function missedDays() {
+    if (allEntries.length === 0) return [];
+    const dates = new Set(allEntries.map(e => e.date));
+    const first = allEntries.reduce((m, e) => (e.date < m ? e.date : m), allEntries[0].date);
+    const out = [];
+    const d = diaryNow();
+    for (let i = 1; i <= MISSED_DAYS; i++) {
+      d.setDate(d.getDate() - 1);
+      const s = ymd(d);
+      if (s < first) break;
+      if (!dates.has(s) && s !== loadedDate) out.push(s);
+    }
+    return out.reverse();
+  }
+  function shortJa(s) {
+    const [, m, d] = s.split('-');
+    const dow = ['日','月','火','水','木','金','土'][new Date(s + 'T00:00:00').getDay()];
+    return `${parseInt(m)}/${parseInt(d)}（${dow}）`;
+  }
+  function renderMissed() {
+    const days = missedDays();
+    const box  = document.getElementById('missed');
+    const wrap = document.getElementById('missed-days');
+    wrap.innerHTML = '';
+    days.forEach(ds => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'missed-day'; b.textContent = shortJa(ds);
+      b.addEventListener('click', () => openEditorFor(ds));
+      wrap.appendChild(b);
+    });
+    box.classList.toggle('hidden', days.length === 0);
+    document.getElementById('remind-hint').classList.toggle('hidden', !!localStorage.getItem(REMIND_ADDED));
+  }
+
+  // ── 毎晩のお知らせ（iPhoneのカレンダーに、毎日くり返す予定を入れる） ──
+  // Safariのページからは通知を出せないため、カレンダーの通知を使う。
+  // 時間ごとの予定ファイルは reminders/ に置いてある（iPhoneのSafariは、そのファイルを開くとカレンダーに追加する画面を出す）
+  const REMIND_TIME  = 'voiceDiary.remindTime';
+  const REMIND_ADDED = 'voiceDiary.remindAdded';
+  const remindSel = document.getElementById('remind-time');
+  const remindAdd = document.getElementById('remind-add');
+  function syncRemindLink() {
+    remindAdd.href = `reminders/${remindSel.value}.ics`;
+  }
+  remindSel.value = localStorage.getItem(REMIND_TIME) || '2300';
+  if (!remindSel.value) remindSel.value = '2300';
+  syncRemindLink();
+  remindSel.addEventListener('change', () => {
+    localStorage.setItem(REMIND_TIME, remindSel.value);
+    syncRemindLink();
+  });
+  remindAdd.addEventListener('click', () => {
+    localStorage.setItem(REMIND_ADDED, remindSel.value);
+    document.getElementById('remind-hint').classList.add('hidden');
+  });
+  document.getElementById('remind-hint').addEventListener('click', () => {
+    switchTab('settings');
+    document.getElementById('remind-sec').scrollIntoView({ block: 'center' });
+  });
+
+  // 開いたまま日付が変わったとき（朝4時を過ぎたとき）、見出しと「今日」を新しい日にする
+  let shownToday = '';
+  function refreshDay() {
+    if (!currentUser) return;
+    const t = todayStr();
+    if (shownToday && t === shownToday) return;
+    const prev = shownToday;
+    shownToday = t;
+    document.getElementById('hdr-date').textContent = dateJa(t);
+    if (prev && loadedDate === prev && !hasUnsavedChanges()) {
+      document.getElementById('entry-date').value = t;
+      loadTodayEntry();
+    } else {
+      updateEditBanner();
+      renderMissed();
+    }
+    calY = diaryNow().getFullYear(); calM = diaryNow().getMonth();
+    updateReview();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshDay();
+  });
+  setInterval(refreshDay, 60000);
 
   // ── Export ──
   document.getElementById('btn-export').addEventListener('click', () => {
