@@ -374,6 +374,8 @@
       font-family: 'Noto Serif JP', serif; font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
     }
     .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+    .preset-reco { margin-bottom: 0.9rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--line); }
+    .preset-reco[hidden] { display: none; }
     .btn-danger {
       width: 100%; padding: 0.7rem;
       background: var(--bg); color: #c03030;
@@ -522,6 +524,7 @@
           <button class="mood-btn" data-mood="良い">🙂<br><small>良い</small></button>
           <button class="mood-btn" data-mood="普通">😐<br><small>普通</small></button>
           <button class="mood-btn" data-mood="疲れた">😮‍💨<br><small>疲れた</small></button>
+          <button class="mood-btn" data-mood="怒り">😠<br><small>怒り</small></button>
           <button class="mood-btn" data-mood="辛い">😔<br><small>辛い</small></button>
         </div>
       </div>
@@ -590,6 +593,10 @@
     <section id="tab-settings" class="tab-content hidden">
       <div class="settings-sec">
         <h3>🏷️ 活動カテゴリの管理</h3>
+        <div class="preset-reco" id="preset-reco" hidden>
+          <p class="settings-note" style="margin-top:0;">よく使う順に並べ直し、休み🛌・通院🏥・旅行✈️を足して、読書📚を外します。これまでの記録はそのまま残ります。</p>
+          <button class="btn-outline" id="btn-apply-reco">おすすめの並びにする</button>
+        </div>
         <div id="preset-manage-chips" style="margin-bottom:0.75rem;"></div>
         <div style="display:flex;gap:0.5rem;">
           <input type="text" class="input-field" id="new-preset-input" placeholder="新しいカテゴリ名" style="margin:0;flex:1;">
@@ -676,7 +683,10 @@
   let isRecording    = false;
   let recognition    = null;
   let selectedActs   = new Set();
-  let activityPresets = ['運動','読書','料理','仕事','外出','買い物','勉強','友人と会う'];
+  // 2026-12 これまでの日記の使い方から決めた並び（よく使う順＋休み・通院・旅行）
+  const RECOMMENDED_PRESETS = ['仕事💼','PC💻（AIなど）','外食🍜','おでかけ🎈','ピラティス🚶','カフェ☕','料理🍳','友人と会う','買い物👗','ライブ🎤','勉強✒','休み🛌','通院🏥','旅行✈️'];
+  const DROPPED_PRESETS = ['読書📚','読書'];
+  let activityPresets = [...RECOMMENDED_PRESETS];
   let selectedMood   = '';
   let allEntries     = [];
   let rawVoiceBuf    = '';
@@ -707,7 +717,7 @@
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   }
   function moodEmoji(m) {
-    return {'最高':'😄','良い':'🙂','普通':'😐','疲れた':'😮‍💨','辛い':'😔'}[m] || '';
+    return {'最高':'😄','良い':'🙂','普通':'😐','疲れた':'😮‍💨','怒り':'😠','辛い':'😔'}[m] || '';
   }
 
   // ── Toast ──
@@ -1193,7 +1203,27 @@
   // ── Preset Category Management ──
   let dragSrcIdx = null;
 
+  function recommendedFrom(current) {
+    const extra = current.filter(a => !RECOMMENDED_PRESETS.includes(a) && !DROPPED_PRESETS.includes(a));
+    return [...RECOMMENDED_PRESETS, ...extra];
+  }
+  function syncRecoUI() {
+    const next = recommendedFrom(activityPresets);
+    const same = next.length === activityPresets.length && next.every((a, i) => a === activityPresets[i]);
+    document.getElementById('preset-reco').hidden = same;
+  }
+  document.getElementById('btn-apply-reco').addEventListener('click', async () => {
+    const next = recommendedFrom(activityPresets);
+    if (!confirm('活動をこの並びにします。\n\n' + next.join('　') + '\n\nこれまでの記録は変わりません。よろしいですか？')) return;
+    activityPresets = next;
+    await savePresets();
+    renderPresetManage();
+    renderActivityChips();
+    toast('おすすめの並びにしました', 'ok');
+  });
+
   function renderPresetManage() {
+    syncRecoUI();
     const wrap = document.getElementById('preset-manage-chips');
     wrap.innerHTML = '';
     activityPresets.forEach((act, idx) => {
