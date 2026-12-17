@@ -171,6 +171,13 @@
       padding: 0.625rem 0.875rem; font-size: 0.8rem; line-height: 1.6; color: #7a5010;
     }
     .voice-help.err { background: #fff0ec; border-color: #e0a090; color: #9a3a1e; }
+    /* 録音の案内は、下の帯のすぐ上に出す（スクロールしなくても読めるように）。タップで閉じる */
+    .action-bar .voice-help {
+      position: absolute; left: 0.75rem; right: 0.75rem; bottom: calc(100% + 0.5rem);
+      margin: 0; max-width: none; max-height: 40svh; overflow-y: auto;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12); cursor: pointer;
+    }
+    .action-bar .voice-help::after { content: '（タップで閉じる）'; display: block; font-size: 0.7rem; opacity: 0.7; margin-top: 0.25rem; }
     .ai-status { font-size: 0.75rem; color: var(--text-light); min-height: 1.2em; text-align: center; margin-top: 0.25rem; }
 
     /* ── Diary Textarea ── */
@@ -504,8 +511,6 @@
         <button type="button" id="btn-back-today">今日に戻る</button>
       </div>
 
-      <div class="voice-help hidden mb2" id="voice-help"></div>
-
       <div class="mb2">
         <div class="sec-label">日記</div>
         <textarea class="diary-area" id="diary-text"
@@ -532,6 +537,7 @@
       <div class="save-note" id="save-note">気分か活動を選ぶだけでも保存できます</div>
 
       <div class="action-bar" id="action-bar">
+        <div class="voice-help hidden" id="voice-help" role="status"></div>
         <button class="voice-btn" id="voice-btn" type="button" aria-label="録音">🎙️</button>
         <div class="voice-status" id="voice-status">タップして録音開始</div>
         <button class="btn-save" id="btn-save" type="button">保存する</button>
@@ -972,6 +978,11 @@
     vHelp.className = 'voice-help' + (kind ? ' ' + kind : '');
   }
   function hideVoiceHelp() { vHelp.className = 'voice-help hidden'; }
+  vHelp.addEventListener('click', hideVoiceHelp);
+  // 始まらないまま待つ時間：5秒で案内を出し、15秒たっても始まらなければいったん止めて押し直せるようにする
+  const START_HINT_MS = 5000;
+  const START_GIVEUP_MS = window.__voiceGiveUpMs || 15000;
+  let giveUpTimer = null;
 
   function setRecUI(state) {
     recState = state;
@@ -1077,15 +1088,20 @@
     userStopped = false;
     setRecUI('starting');
 
-    rec.onstart = () => {
-      if (recognition !== rec) return;
-      clearTimeout(startTimer);
+    const markStarted = () => {
+      if (recognition !== rec || recState === 'recording') return;
+      clearTimeout(startTimer); clearTimeout(giveUpTimer);
+      if (recState === 'starting') hideVoiceHelp();
       setRecUI('recording');
     };
+    rec.onstart = markStarted;
+    // Safariは onstart が遅れることがあるので、音や声を拾い始めた合図でも録音中にする
+    rec.onaudiostart = markStarted;
+    rec.onspeechstart = markStarted;
 
     rec.onresult = (e) => {
       if (recognition !== rec) return;
-      if (recState !== 'recording') { clearTimeout(startTimer); setRecUI('recording'); }
+      if (recState !== 'recording') markStarted();
       recText = mergeResults(e.results);
       ta.value = joinText(recBase, recText);
     };
@@ -1104,7 +1120,7 @@
 
     rec.onend = () => {
       if (recognition !== rec) return;
-      clearTimeout(startTimer);
+      clearTimeout(startTimer); clearTimeout(giveUpTimer);
       setRecUI('idle');
       if (recText.trim()) {
         rawVoiceBuf = joinText(rawVoiceBuf, recText.trim());
@@ -1129,19 +1145,28 @@
     }
 
     // 数秒たっても始まらないときは、許可や設定の問題が多いので案内を出す
-    clearTimeout(startTimer);
+    clearTimeout(startTimer); clearTimeout(giveUpTimer);
     startTimer = setTimeout(() => {
       if (recognition === rec && recState === 'starting') {
         showVoiceHelp((isIOS
-          ? 'マイクが始まりません。マイクの許可を求める表示が出ていたら「許可」を選んでください。出ていないときは、「設定」→「一般」→「キーボード」→「音声入力」がオンか確認してください。'
+          ? 'マイクが始まりません。マイクや音声認識の許可を求める表示が出ていたら「許可」を選んでください。出ていないときは、「設定」→「一般」→「キーボード」→「音声入力」と、Siriがオンか確認してください。'
           : 'マイクが始まりません。マイクの許可を求める表示が出ていたら「許可」を選んでください。') + KEYBOARD_TIP, 'err');
       }
-    }, 5000);
+    }, START_HINT_MS);
+    giveUpTimer = setTimeout(() => {
+      if (recognition === rec && recState === 'starting') {
+        try { rec.abort(); } catch (e) {}
+        recognition = null;
+        setRecUI('idle');
+        showVoiceHelp('録音が始まらなかったので、いったん止めました。もう一度🎙️をタップしてください。' +
+          (isIOS ? '何度やっても始まらないときは、Safariのページを再読み込みするか、Safariを一度閉じてから開き直してください。' : '') + KEYBOARD_TIP, 'err');
+      }
+    }, START_GIVEUP_MS);
   }
 
   function stopRec() {
     userStopped = true;
-    clearTimeout(startTimer);
+    clearTimeout(startTimer); clearTimeout(giveUpTimer);
     const rec = recognition;
     if (!rec) { setRecUI('idle'); return; }
     if (recState === 'starting') {
