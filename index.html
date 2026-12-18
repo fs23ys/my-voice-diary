@@ -170,6 +170,11 @@
       background: var(--gold-light); border: 1px solid var(--gold); border-radius: 8px;
       padding: 0.625rem 0.875rem; font-size: 0.8rem; line-height: 1.6; color: #7a5010;
     }
+    .kbd-hint {
+      margin-bottom: 0.5rem; padding: 0.5rem 0.75rem; border-radius: 8px;
+      background: var(--gold-light); border: 1px solid var(--gold); color: #7a5010;
+      font-size: 0.8rem; line-height: 1.6;
+    }
     .voice-help.err { background: #fff0ec; border-color: #e0a090; color: #9a3a1e; }
     /* 録音の案内は、下の帯のすぐ上に出す（スクロールしなくても読めるように）。タップで閉じる */
     .action-bar .voice-help {
@@ -513,6 +518,7 @@
 
       <div class="mb2">
         <div class="sec-label">日記</div>
+        <div class="kbd-hint hidden" id="kbd-hint">キーボードのマイクのボタン（🎤）を押して話してください。話し終えたら、日記の欄の外をタップすると保存ボタンが出ます。</div>
         <textarea class="diary-area" id="diary-text"
           placeholder="音声で話しかけるか、ここに直接書いてください"></textarea>
       </div>
@@ -961,6 +967,9 @@
                 (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isStandalone = window.navigator.standalone === true ||
                        window.matchMedia('(display-mode: standalone)').matches;
+  // iPhone/iPadのSafariは、録音ボタン（Web Speech API）がマイクを使い始めても文字が返ってこない不具合がある
+  // （WebKit bug 321436、2026-12時点で未修正）。iPhoneでは🎙️で日記の欄を開き、キーボードのマイクで話してもらう
+  const useKeyboardMic = isIOS;
 
   const KEYBOARD_TIP = isIOS
     ? 'うまくいかないときは、日記の欄をタップして、キーボードのマイクのボタンで話しても入力できます。'
@@ -991,7 +1000,7 @@
     vBtn.classList.toggle('starting', state === 'starting');
     if (state === 'idle') {
       vBtn.textContent = '🎙️';
-      vStatus.textContent = 'タップして録音開始';
+      vStatus.textContent = useKeyboardMic ? 'タップして、キーボードのマイクで話す' : 'タップして録音開始';
       vStatus.className = 'voice-status';
     } else if (state === 'starting') {
       vBtn.textContent = '⏳';
@@ -1049,16 +1058,30 @@
     if (recState === 'idle') startRec(); else stopRec();
   });
 
-  if (!SpeechRec) {
+  const kbdHint = document.getElementById('kbd-hint');
+  function openKeyboardMic() {
+    // タップの処理の中で focus するとキーボードが開く
+    const ta = document.getElementById('diary-text');
+    hideVoiceHelp();
+    kbdHint.classList.remove('hidden');
+    ta.focus();
+    const end = ta.value.length;
+    try { ta.setSelectionRange(end, end); } catch (e) {}
+  }
+  document.getElementById('diary-text').addEventListener('blur', () => kbdHint.classList.add('hidden'));
+
+  if (useKeyboardMic) {
+    vBtn.setAttribute('aria-label', '日記の欄を開いてキーボードのマイクで話す');
+    vStatus.textContent = 'タップして、キーボードのマイクで話す';
+  } else if (!SpeechRec) {
     vStatus.textContent = 'このブラウザでは録音ボタンが使えません';
     showVoiceHelp(isIOS
       ? 'iPhoneでは、日記の欄をタップして、キーボードのマイクのボタンで話して入力できます。'
       : '音声入力は Chrome か Safari で使えます。日記の欄に直接入力することもできます。');
-  } else if (isIOS && isStandalone) {
-    showVoiceHelp('ホーム画面のアイコンから開くと、iPhoneの仕組み上、録音ボタンが使えないことがあります。動かないときはSafariで開くか、キーボードのマイクのボタンで話してください。');
   }
 
   function startRec() {
+    if (useKeyboardMic) { openKeyboardMic(); return; }
     if (!SpeechRec) {
       document.getElementById('diary-text').focus();
       return;
